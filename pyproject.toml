@@ -1,0 +1,17 @@
+[project]
+name = "claude-hooks"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "darth-veitcher", email = "1722315+darth-veitcher@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+claude-hooks = "claude_hooks:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
