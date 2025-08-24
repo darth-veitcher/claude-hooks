@@ -199,5 +199,62 @@ def capture_stop(db: str | None = typer.Option(None, "--db", help="Database URL"
     asyncio.run(_capture_event_async("Stop", db))
 
 
+@app.command("user-prompt-submit")
+def capture_user_prompt_submit(db: str | None = typer.Option(None, "--db", help="Database URL")):
+    """Capture UserPromptSubmit events (called by Claude).
+
+    Reads JSON event data from stdin and stores it in the database.
+    This command is typically called automatically by Claude Code hooks.
+
+    Args:
+        db: Optional database URL override
+
+    Example:
+        ```bash
+        echo '{"session_id": "sess_123", "prompt": "Write a function"}' | \\
+            claude-hooks capture user-prompt-submit
+        ```
+    """
+    asyncio.run(_capture_event_async("UserPromptSubmit", db))
+
+
+@app.command("pre-compact")
+def capture_pre_compact(db: str | None = typer.Option(None, "--db", help="Database URL")):
+    """Capture PreCompact events (called by Claude).
+
+    Reads JSON event data from stdin and stores it in the database.
+    This command is typically called automatically by Claude Code hooks.
+
+    Args:
+        db: Optional database URL override
+
+    Example:
+        ```bash
+        echo '{"session_id": "sess_123", "context_size": 50000}' | \\
+            claude-hooks capture pre-compact
+        ```
+    """
+    asyncio.run(_capture_event_async("PreCompact", db))
+
+
+@app.command("subagent-stop")
+def capture_subagent_stop(db: str | None = typer.Option(None, "--db", help="Database URL")):
+    """Capture SubagentStop events (called by Claude).
+
+    Reads JSON event data from stdin and stores it in the database.
+    This command is typically called automatically by Claude Code hooks.
+
+    Args:
+        db: Optional database URL override
+
+    Example:
+        ```bash
+        echo '{"session_id": "sess_123", "subagent_id": "agent_123", "reason": "completed"}' | \\
+            claude-hooks capture subagent-stop
+        ```
+    """
+    asyncio.run(_capture_event_async("SubagentStop", db))
+
+
 if __name__ == "__main__":
     app()
