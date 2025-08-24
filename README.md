@@ -14,27 +14,20 @@ uv tool install claude-hooks
 
 ### Initialize in Your Project
 
-Navigate to any project directory and initialize the framework:
+Navigate to any project directory and initialize the complete framework:
 
 ```bash
 cd your-project
 claude-hooks setup init
 ```
 
-This creates a local SQLite database (`claude_events.db`) to store captured events.
-
-### Install Event Hooks
-
-Configure Claude Code to automatically capture events:
-
-```bash
-claude-hooks setup install-hooks
-```
-
-This will:
+This single command will:
+- Create a local SQLite database (`claude_events.db`) to store captured events
 - Install hooks into your Claude Code settings
 - Configure event capture for key lifecycle events
 - Enable automatic data collection when using Claude Code
+
+The framework is now ready to use! ✨
 
 ### Verify Setup
 
@@ -48,15 +41,14 @@ claude-hooks status
 
 ### Basic Commands
 
-- `claude-hooks setup init` - Initialize database and framework
-- `claude-hooks setup install-hooks` - Install event capture hooks
+- `claude-hooks setup init` - Complete initialization (database + hooks)
 - `claude-hooks status` - Show framework status and statistics
 - `claude-hooks query list` - List captured events
 - `claude-hooks monitor live` - Real-time event monitoring
 
 ### Event Capture
 
-Once hooks are installed, events are captured automatically when you use Claude Code:
+Events are captured automatically when you use Claude Code:
 
 ```bash
 # Use Claude Code normally - events captured automatically
@@ -88,9 +80,11 @@ claude-hooks monitor live --refresh 1.0
 
 ## Configuration
 
-### Database Options
+### Initialization Options
 
-By default, Claude Hooks uses SQLite. For production or shared environments:
+The `claude-hooks setup init` command supports several configuration options:
+
+#### Database Options
 
 ```bash
 # PostgreSQL
@@ -100,36 +94,48 @@ claude-hooks setup init --db "postgresql://user:pass@localhost/claude_events"
 claude-hooks setup init --db "sqlite:///path/to/custom.db"
 ```
 
-### Hook Templates
-
-Choose different event capture templates:
+#### Hook Templates
 
 ```bash
-# Essential events only (recommended)
-claude-hooks setup install-hooks --template essential
+# Essential events only (recommended, default)
+claude-hooks setup init --template essential
 
 # All available events
-claude-hooks setup install-hooks --template all
+claude-hooks setup init --template all
 
 # Performance-optimized
-claude-hooks setup install-hooks --template performance
+claude-hooks setup init --template performance
 ```
 
-### Scope Options
-
-Install hooks at different scopes:
+#### Scope Options
 
 ```bash
-# User-level (applies to all projects)
-claude-hooks setup install-hooks --scope user
+# User-level hooks (applies to all projects)
+claude-hooks setup init --scope user
 
-# Project-level (current project only)
-claude-hooks setup install-hooks --scope project
+# Project-level hooks (current project only, default)
+claude-hooks setup init --scope project
+```
+
+#### Database Only
+
+```bash
+# Initialize database without installing hooks
+claude-hooks setup init --no-hooks
+```
+
+#### Non-interactive Mode
+
+```bash
+# Skip all prompts (useful for scripts)
+claude-hooks setup init --batch
 ```
 
 ## Advanced Usage
 
 ### Hook Management
+
+For advanced hook management after initialization:
 
 ```bash
 # List installed hooks
@@ -137,6 +143,9 @@ claude-hooks setup list-hooks
 
 # Validate hook configuration
 claude-hooks setup validate-hooks
+
+# Install additional hooks (if you used --no-hooks during init)
+claude-hooks setup install-hooks
 
 # Uninstall hooks
 claude-hooks setup uninstall-hooks
@@ -165,7 +174,7 @@ If `uv tool install claude-hooks` fails:
 2. Update your PATH to include `~/.local/bin`
 3. Restart your terminal
 
-### Hook Installation Issues
+### Hook Issues
 
 If hooks aren't capturing events:
 
@@ -178,6 +187,9 @@ claude-hooks setup list-hooks
 
 # Reinstall hooks
 claude-hooks setup install-hooks --force
+
+# Or re-initialize with hooks
+claude-hooks setup init --batch
 ```
 
 ### Database Issues

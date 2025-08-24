@@ -27,29 +27,55 @@ console = Console()
 def init_command(
     database_url: str | None = typer.Option(None, "--db", help="Database URL (default: sqlite:///claude_events.db)"),
     force: bool = typer.Option(False, "--force", help="Force reinitialization if already exists"),
+    no_hooks: bool = typer.Option(False, "--no-hooks", help="Skip hooks installation"),
+    scope: str = typer.Option("user", "--scope", help="Installation scope for hooks (user|project)"),
+    template_type: str = typer.Option("essential", "--template", help="Hook template type (essential|all|performance)"),
+    matcher: str = typer.Option(".*", "--matcher", help="Regex pattern for tool matching"),
+    batch: bool = typer.Option(False, "--batch", help="Batch mode (non-interactive) for hooks configuration"),
 ) -> None:
-    """Initialize Claude Hooks Framework.
+    """Initialize Claude Hooks Framework completely.
 
-    Sets up the database and creates necessary tables for event storage.
-    This command should be run once before using the framework.
+    Sets up the database, creates necessary tables, and installs hooks into
+    Claude Code settings for automatic event capture. This is a complete
+    one-step initialization that gets the framework fully functional.
 
     Args:
         database_url: Database URL for storage
         force: Force reinitialization if already exists
+        no_hooks: Skip hooks installation (database only)
+        scope: Installation scope - 'user' for ~/.claude/settings.json, 'project' for .claude/settings.json
+        template_type: Hook template type - 'essential', 'all', or 'performance'
+        matcher: Regex pattern to match tools/events (default: all)
+        batch: Batch (non-interactive) mode for hooks configuration
 
     Example:
-        claude-hooks setup init
-        claude-hooks setup init --db postgresql://user:pass@localhost/claude_events
-        claude-hooks setup init --force
+        claude-hooks setup init                    # Complete setup with essential hooks
+        claude-hooks setup init --no-hooks        # Database only
+        claude-hooks setup init --template all    # All available hooks
+        claude-hooks setup init --scope project   # Install hooks to project settings
+        claude-hooks setup init --batch           # Non-interactive mode
     """
-    asyncio.run(_init_async(database_url, force))
+    asyncio.run(_init_async(database_url, force, no_hooks, scope, template_type, matcher, not batch))
 
 
-async def _init_async(database_url: str | None, force: bool) -> None:
+async def _init_async(
+    database_url: str | None,
+    force: bool,
+    no_hooks: bool,
+    scope: str,
+    template_type: str,
+    matcher: str,
+    interactive: bool,
+) -> None:
     """Async implementation of init command."""
     storage = AsyncStorageManager(database_url)
+
     try:
         console.print("🔧 [bold]Initializing Claude Hooks Framework[/bold]")
+        console.print("=" * 50)
+
+        # Phase 1: Database Initialization
+        console.print("\n📊 [bold]Phase 1: Database Setup[/bold]")
         console.print(f"📁 Database: {storage.database_url}")
 
         await storage.initialize()
@@ -57,18 +83,158 @@ async def _init_async(database_url: str | None, force: bool) -> None:
         # Test the connection by getting stats
         stats = await storage.get_overall_stats()
 
-        console.print("✅ [green]Claude Hooks initialized successfully![/green]")
+        console.print("✅ [green]Database initialized successfully![/green]")
         console.print(f"📊 Found {stats['total_events']} existing events")
         console.print(f"🔗 Found {stats['total_sessions']} existing sessions")
 
         if stats["total_events"] > 0 and not force:
             console.print("💡 Use --force to reinitialize with existing data")
 
+        # Phase 2: Hooks Installation (unless skipped)
+        if no_hooks:
+            console.print("\n⏭️  [yellow]Skipping hooks installation (--no-hooks specified)[/yellow]")
+        else:
+            console.print("\n🔗 [bold]Phase 2: Hooks Installation[/bold]")
+
+            # Initialize hooks components
+            settings_manager = ClaudeSettingsManager()
+            hook_templates = HookTemplates(database_url)
+
+            # Interactive configuration for hooks
+            final_scope = scope
+            final_template = template_type
+            final_matcher = matcher
+
+            if interactive:
+                console.print("\n📋 [bold]Hooks Configuration[/bold]")
+
+                # Confirm scope
+                if final_scope == "user":
+                    console.print(f"📁 Target: {settings_manager.user_settings_path}")
+                else:
+                    console.print(f"📁 Target: {settings_manager.project_settings_path}")
+
+                if not Confirm.ask(f"Install hooks to {final_scope} settings?", default=True):
+                    console.print("⏭️  Skipping hooks installation")
+                    _display_completion_summary(storage.database_url, hooks_installed=False)
+                    return
+
+                # Select template type
+                template_choice = Prompt.ask(
+                    "Select hook template", choices=["essential", "all", "performance"], default=final_template
+                )
+                final_template = template_choice
+
+                # Confirm database URL
+                display_db_url = database_url or hook_templates.database_url
+                console.print(f"🗄️  Database: {display_db_url}")
+                if not Confirm.ask("Use this database URL for hooks?", default=True):
+                    new_db_url = Prompt.ask("Enter database URL")
+                    hook_templates = HookTemplates(new_db_url)
+
+                # Show matcher pattern
+                console.print(f"🎯 Matcher pattern: {final_matcher}")
+                if not Confirm.ask("Use this matcher pattern?", default=True):
+                    final_matcher = Prompt.ask("Enter matcher pattern", default=final_matcher)
+
+            # Check for existing hooks
+            existing_hooks = settings_manager.list_installed_hooks()
+            if existing_hooks["claude_hooks_count"] > 0 and not force:
+                console.print(f"⚠️  Found {existing_hooks['claude_hooks_count']} existing Claude Hooks")
+                if interactive:
+                    if not Confirm.ask("Continue and merge with existing hooks?", default=True):
+                        console.print("⏭️  Skipping hooks installation")
+                        _display_completion_summary(storage.database_url, hooks_installed=False)
+                        return
+                else:
+                    console.print("💡 Use --force to overwrite existing hooks")
+
+            # Generate hooks based on template type
+            if final_template == "essential":
+                hooks_config = hook_templates.get_essential_hooks(final_matcher)
+            elif final_template == "all":
+                hooks_config = hook_templates.get_all_standard_hooks(final_matcher)
+            elif final_template == "performance":
+                hooks_config = hook_templates.get_performance_optimized_hooks()
+            else:
+                console.print(f"❌ Unknown template type: {final_template}")
+                raise typer.Exit(1)
+
+            # Validate hooks configuration
+            validation = hook_templates.validate_hook_configuration(hooks_config)
+            if validation["errors"]:
+                console.print("❌ [red]Hook configuration validation failed:[/red]")
+                for error in validation["errors"]:
+                    console.print(f"   • {error}")
+                raise typer.Exit(1)
+
+            if validation["warnings"] and interactive:
+                console.print("⚠️  [yellow]Warnings found:[/yellow]")
+                for warning in validation["warnings"]:
+                    console.print(f"   • {warning}")
+                if not Confirm.ask("Continue with installation?", default=True):
+                    console.print("⏭️  Hooks installation cancelled")
+                    _display_completion_summary(storage.database_url, hooks_installed=False)
+                    return
+
+            # Install hooks
+            console.print(f"\n🚀 Installing {len(hooks_config)} hook types...")
+
+            if final_scope == "user":
+                backup_path = settings_manager.add_hooks_to_user_settings(hooks_config, merge=not force)
+            else:
+                backup_path = settings_manager.add_hooks_to_project_settings(hooks_config, merge=not force)
+
+            console.print("✅ [green]Hooks installed successfully![/green]")
+            console.print(f"📁 Target: {final_scope} settings")
+            console.print(f"🔗 Events: {', '.join(hooks_config.keys())}")
+
+            if backup_path:
+                console.print(f"💾 Backup: {backup_path}")
+
+            # Validate final configuration
+            validation_result = settings_manager.validate_settings()
+            if validation_result["valid"]:
+                console.print(f"✅ Configuration validated: {validation_result['hooks_count']} total hooks")
+            else:
+                console.print("⚠️  [yellow]Configuration validation found issues[/yellow]")
+
+            _display_completion_summary(storage.database_url, hooks_installed=True, template=final_template)
+
     except Exception as e:
         console.print(f"❌ [red]Initialization failed: {e}[/red]")
         raise typer.Exit(1) from e
     finally:
         await storage.close()
+
+
+def _display_completion_summary(database_url: str, hooks_installed: bool, template: str | None = None) -> None:
+    """Display completion summary and next steps."""
+    console.print("\n" + "=" * 50)
+    console.print("🎉 [bold green]Claude Hooks Framework Ready![/bold green]")
+    console.print("=" * 50)
+
+    console.print(f"\n📊 Database: {database_url}")
+
+    if hooks_installed:
+        console.print(f"🔗 Hooks: Installed ({template} template)")
+        console.print("\n✨ [bold]Framework is fully functional![/bold]")
+        console.print("\n💡 [bold]Next steps:[/bold]")
+        console.print("   • Start using Claude Code - events will be captured automatically")
+        console.print("   • View events: claude-hooks events list")
+        console.print("   • Check status: claude-hooks setup validate")
+        console.print("   • List hooks: claude-hooks setup list-hooks")
+    else:
+        console.print("🔗 Hooks: Not installed")
+        console.print("\n⚠️  [yellow]Database ready, but hooks not installed[/yellow]")
+        console.print("\n💡 [bold]To complete setup:[/bold]")
+        console.print("   • Install hooks: claude-hooks setup install-hooks")
+        console.print("   • Or run: claude-hooks setup init --force (to include hooks)")
+
+    console.print("\n📚 [bold]Documentation:[/bold]")
+    console.print("   • Query events: claude-hooks query --help")
+    console.print("   • Analytics: claude-hooks analytics --help")
+    console.print("   • Settings: claude-hooks setup --help")
 
 
 @app.command("validate")
