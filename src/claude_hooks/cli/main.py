@@ -3,6 +3,9 @@
 import typer
 
 from claude_hooks.cli.capture import app as capture_app
+from claude_hooks.cli.monitor import app as monitor_app
+from claude_hooks.cli.query import app as query_app
+from claude_hooks.cli.setup import app as setup_app
 from claude_hooks.utils.logging import setup_logging
 
 # Main Typer app
@@ -13,8 +16,11 @@ app = typer.Typer(
     pretty_exceptions_enable=True,
 )
 
-# Add capture subcommands
+# Add subcommands
 app.add_typer(capture_app, name="capture")
+app.add_typer(query_app, name="query")
+app.add_typer(setup_app, name="setup")
+app.add_typer(monitor_app, name="monitor")
 
 
 @app.callback()

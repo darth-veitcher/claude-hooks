@@ -1,2 +1,3 @@
 def main() -> None:
-    print("Hello from claude-hooks!")
+    """Main entry point for claude-hooks package."""
+    pass

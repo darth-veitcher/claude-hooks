@@ -398,3 +398,183 @@ class TestAsyncStorageManager:
         assert stored_event.raw_payload == {"original": complex_input}
 
         await storage.close()
+
+    async def test_get_session_events(self):
+        """Test getting events for a specific session."""
+        storage = AsyncStorageManager("sqlite+aiosqlite:///:memory:")
+        await storage.initialize()
+
+        # Create test events
+        session_id = "test_session_456"
+        events_data = [
+            ("evt_1", "PreToolUse", "Bash", 1692800000.0),
+            ("evt_2", "PostToolUse", "Edit", 1692800100.0),
+            ("evt_3", "Notification", None, 1692800200.0),
+        ]
+
+        for event_id, event_type, tool_name, timestamp in events_data:
+            if event_type == "Notification":
+                payload = NotificationPayload(
+                    session_id=session_id,
+                    transcript_path="/tmp/test.jsonl",
+                    hook_event_name="Notification",
+                    message="Test message",
+                )
+            else:
+                payload = PreToolUsePayload(
+                    session_id=session_id,
+                    transcript_path="/tmp/test.jsonl",
+                    hook_event_name=event_type,
+                    tool_name=tool_name or "Unknown",
+                    tool_input={"test": "data"},
+                )
+
+            event = ClaudeEvent(
+                event_id=event_id,
+                timestamp=timestamp,
+                event_type=event_type,
+                payload=payload,
+                raw_payload={"test": "data"},
+            )
+            await storage.store_event(event)
+
+        # Get session events
+        session_events = await storage.get_session_events(session_id, limit=10)
+
+        assert len(session_events) == 3
+        # Should be ordered chronologically (oldest first)
+        assert session_events[0].event_id == "evt_1"
+        assert session_events[1].event_id == "evt_2"
+        assert session_events[2].event_id == "evt_3"
+
+        await storage.close()
+
+    async def test_get_events_by_timerange(self):
+        """Test getting events by time range."""
+        from datetime import datetime, timedelta
+
+        storage = AsyncStorageManager("sqlite+aiosqlite:///:memory:")
+        await storage.initialize()
+
+        # Create test events with different timestamps
+        base_time = datetime.now()
+        events_data = [
+            ("evt_1", base_time - timedelta(hours=2)),
+            ("evt_2", base_time - timedelta(hours=1)),
+            ("evt_3", base_time - timedelta(minutes=30)),
+        ]
+
+        for event_id, event_time in events_data:
+            payload = PreToolUsePayload(
+                session_id="test_session",
+                transcript_path="/tmp/test.jsonl",
+                hook_event_name="PreToolUse",
+                tool_name="Bash",
+                tool_input={"test": "data"},
+            )
+
+            event = ClaudeEvent(
+                event_id=event_id,
+                timestamp=event_time.timestamp(),
+                event_type="PreToolUse",
+                payload=payload,
+                raw_payload={"test": "data"},
+            )
+            await storage.store_event(event)
+
+        # Query last hour
+        start_time = base_time - timedelta(hours=1, minutes=30)
+        events = await storage.get_events_by_timerange(start_time)
+
+        assert len(events) == 2  # evt_2 and evt_3
+        # Should be ordered by timestamp desc (newest first)
+        assert events[0].event_id == "evt_3"
+        assert events[1].event_id == "evt_2"
+
+        await storage.close()
+
+    async def test_get_tool_usage_stats(self):
+        """Test getting tool usage statistics."""
+        from datetime import datetime, timedelta
+
+        storage = AsyncStorageManager("sqlite+aiosqlite:///:memory:")
+        await storage.initialize()
+
+        # Create test events with different tools
+        base_time = datetime.now()
+        events_data = [
+            ("Bash", 3),  # Bash used 3 times
+            ("Edit", 2),  # Edit used 2 times
+            ("Write", 1),  # Write used 1 time
+        ]
+
+        for tool_name, count in events_data:
+            for i in range(count):
+                payload = PreToolUsePayload(
+                    session_id=f"session_{i}",
+                    transcript_path="/tmp/test.jsonl",
+                    hook_event_name="PreToolUse",
+                    tool_name=tool_name,
+                    tool_input={"test": "data"},
+                )
+
+                event = ClaudeEvent(
+                    timestamp=(base_time - timedelta(minutes=i)).timestamp(),
+                    event_type="PreToolUse",
+                    payload=payload,
+                    raw_payload={"test": "data"},
+                )
+                await storage.store_event(event)
+
+        # Get tool usage stats
+        stats = await storage.get_tool_usage_stats(hours=24)
+
+        assert len(stats) == 3
+        # Should be ordered by count desc
+        assert stats[0]["tool_name"] == "Bash"
+        assert stats[0]["count"] == 3
+        assert stats[1]["tool_name"] == "Edit"
+        assert stats[1]["count"] == 2
+        assert stats[2]["tool_name"] == "Write"
+        assert stats[2]["count"] == 1
+
+        await storage.close()
+
+    async def test_get_active_sessions(self):
+        """Test getting active sessions."""
+        from datetime import datetime, timedelta
+
+        storage = AsyncStorageManager("sqlite+aiosqlite:///:memory:")
+        await storage.initialize()
+
+        # Create test events for different sessions
+        base_time = datetime.now()
+        sessions_data = [
+            ("session_1", base_time - timedelta(minutes=10)),
+            ("session_2", base_time - timedelta(minutes=30)),
+            ("session_3", base_time - timedelta(hours=2)),  # Outside 1 hour window
+        ]
+
+        for session_id, event_time in sessions_data:
+            payload = PreToolUsePayload(
+                session_id=session_id,
+                transcript_path="/tmp/test.jsonl",
+                hook_event_name="PreToolUse",
+                tool_name="Bash",
+                tool_input={"test": "data"},
+            )
+
+            event = ClaudeEvent(
+                timestamp=event_time.timestamp(), event_type="PreToolUse", payload=payload, raw_payload={"test": "data"}
+            )
+            await storage.store_event(event)
+
+        # Get active sessions in last hour
+        active_sessions = await storage.get_active_sessions(hours=1)
+
+        assert len(active_sessions) == 2  # session_1 and session_2
+        # Should be ordered by last_activity desc
+        assert active_sessions[0]["session_id"] == "session_1"
+        assert active_sessions[1]["session_id"] == "session_2"
+
+        await storage.close()

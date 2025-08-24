@@ -1,8 +1,8 @@
 # Claude Hooks Framework - Implementation Plan
 
-**Document Version:** 1.0  
-**Date:** August 23, 2025  
-**Status:** Ready for Development  
+**Document Version:** 1.0
+**Date:** August 23, 2025
+**Status:** Ready for Development
 **Timeline:** 12 weeks (4 phases)
 
 ---
@@ -125,17 +125,17 @@ dependencies = [
     "pydantic>=2.0.0",
     "pydantic-settings>=2.0.0",
     "typer[all]>=0.9.0",
-    
+
     # Async SQLAlchemy stack
     "sqlalchemy[asyncio]>=2.0.0",
     "aiosqlite>=0.19.0",           # SQLite async driver
     "asyncpg>=0.28.0",             # PostgreSQL async driver
     "alembic>=1.13.0",             # Database migrations
-    
+
     # CLI and display
     "rich>=13.0.0",
     "structlog>=23.0.0",
-    
+
     # Data processing
     "pandas>=2.0.0",               # For export functionality
 ]
@@ -303,7 +303,7 @@ from uuid import uuid4
 class BaseEventPayload(BaseModel):
     """Base payload for all Claude events."""
     model_config = ConfigDict(populate_by_name=True)
-    
+
     session_id: str
     transcript_path: str
     cwd: str = Field(default="", alias="cwd")
@@ -339,7 +339,7 @@ EventPayload = Union[
 class ClaudeEvent(BaseModel):
     """Stored Claude event with metadata."""
     model_config = ConfigDict(populate_by_name=True)
-    
+
     event_id: str = Field(default_factory=lambda: f"evt_{uuid4().hex[:12]}")
     timestamp: float = Field(default_factory=time.time)
     event_type: str
@@ -364,37 +364,37 @@ class Base(DeclarativeBase):
 class ClaudeEventModel(Base):
     """SQLAlchemy model for Claude events."""
     __tablename__ = "claude_events"
-    
+
     # Primary key
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     event_id: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
-    
+
     # Core fields
     timestamp: Mapped[float] = mapped_column(Float, nullable=False, index=True)
     event_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     session_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    
+
     # Common fields
     transcript_path: Mapped[Optional[str]] = mapped_column(String(500))
     cwd: Mapped[Optional[str]] = mapped_column(String(500))
     hook_event_name: Mapped[Optional[str]] = mapped_column(String(50))
-    
+
     # Tool-specific fields
     tool_name: Mapped[Optional[str]] = mapped_column(String(50), index=True)
     tool_input: Mapped[Optional[dict]] = mapped_column(JSON)
     tool_response: Mapped[Optional[dict]] = mapped_column(JSON)
-    
+
     # Notification fields
     notification_message: Mapped[Optional[str]] = mapped_column(String(1000))
     notification_title: Mapped[Optional[str]] = mapped_column(String(100))
-    
+
     # Metadata
     raw_payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), 
+        DateTime(timezone=True),
         server_default=func.now()
     )
-    
+
     # Indexes for performance
     __table_args__ = (
         Index('idx_session_time', 'session_id', 'timestamp'),
@@ -404,7 +404,7 @@ class ClaudeEventModel(Base):
 class SessionModel(Base):
     """SQLAlchemy model for session tracking."""
     __tablename__ = "sessions"
-    
+
     session_id: Mapped[str] = mapped_column(String(100), primary_key=True)
     first_event_time: Mapped[Optional[float]] = mapped_column(Float)
     last_event_time: Mapped[Optional[float]] = mapped_column(Float)
@@ -423,8 +423,8 @@ class SessionModel(Base):
 from typing import Optional, List, Dict, Any
 from contextlib import asynccontextmanager
 from sqlalchemy.ext.asyncio import (
-    AsyncSession, 
-    AsyncEngine, 
+    AsyncSession,
+    AsyncEngine,
     create_async_engine,
     async_sessionmaker
 )
@@ -438,10 +438,10 @@ logger = structlog.get_logger()
 
 class AsyncStorageManager:
     """Async storage manager for Claude events."""
-    
+
     def __init__(self, database_url: Optional[str] = None):
         """Initialize storage manager.
-        
+
         Args:
             database_url: Database URL (SQLite or PostgreSQL).
                          Defaults to "sqlite+aiosqlite:///claude_events.db"
@@ -449,7 +449,7 @@ class AsyncStorageManager:
         self.database_url = database_url or "sqlite+aiosqlite:///claude_events.db"
         self.engine: Optional[AsyncEngine] = None
         self.async_session: Optional[async_sessionmaker[AsyncSession]] = None
-        
+
     async def initialize(self) -> None:
         """Initialize database connection and create tables."""
         # Create async engine
@@ -460,26 +460,26 @@ class AsyncStorageManager:
             max_overflow=20,
             pool_pre_ping=True,  # Verify connections
         )
-        
+
         # Create session factory
         self.async_session = async_sessionmaker(
             self.engine,
             class_=AsyncSession,
             expire_on_commit=False
         )
-        
+
         # Create tables
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-            
+
         logger.info("Database initialized", url=self.database_url)
-    
+
     @asynccontextmanager
     async def get_session(self):
         """Get database session context manager."""
         if not self.async_session:
             raise RuntimeError("Storage not initialized. Call initialize() first.")
-            
+
         async with self.async_session() as session:
             try:
                 yield session
@@ -487,13 +487,13 @@ class AsyncStorageManager:
             except Exception:
                 await session.rollback()
                 raise
-    
+
     async def store_event(self, event: ClaudeEvent) -> None:
         """Store a Claude event in the database."""
         async with self.get_session() as session:
             # Create ORM model from Pydantic model
             payload_dict = event.payload.model_dump()
-            
+
             event_model = ClaudeEventModel(
                 event_id=event.event_id,
                 timestamp=event.timestamp,
@@ -509,15 +509,15 @@ class AsyncStorageManager:
                 notification_title=payload_dict.get("title"),
                 raw_payload=event.raw_payload
             )
-            
+
             session.add(event_model)
-            
+
             # Update session tracking
             session_id = payload_dict["session_id"]
             stmt = select(SessionModel).where(SessionModel.session_id == session_id)
             result = await session.execute(stmt)
             session_model = result.scalar_one_or_none()
-            
+
             if session_model:
                 session_model.last_event_time = event.timestamp
                 session_model.event_count += 1
@@ -530,10 +530,10 @@ class AsyncStorageManager:
                     project_path=payload_dict.get("cwd")
                 )
                 session.add(session_model)
-            
+
             await session.commit()
             logger.debug("Event stored", event_id=event.event_id)
-    
+
     async def get_events(
         self,
         event_type: Optional[str] = None,
@@ -545,7 +545,7 @@ class AsyncStorageManager:
         """Query events from the database."""
         async with self.get_session() as session:
             stmt = select(ClaudeEventModel)
-            
+
             # Apply filters
             conditions = []
             if event_type:
@@ -554,17 +554,17 @@ class AsyncStorageManager:
                 conditions.append(ClaudeEventModel.session_id == session_id)
             if tool_name:
                 conditions.append(ClaudeEventModel.tool_name == tool_name)
-            
+
             if conditions:
                 stmt = stmt.where(and_(*conditions))
-            
+
             # Order and limit
             stmt = stmt.order_by(ClaudeEventModel.timestamp.desc())
             stmt = stmt.limit(limit).offset(offset)
-            
+
             result = await session.execute(stmt)
             return list(result.scalars().all())
-    
+
     async def get_overall_stats(self) -> Dict[str, Any]:
         """Get overall statistics."""
         async with self.get_session() as session:
@@ -575,13 +575,13 @@ class AsyncStorageManager:
             total_sessions = await session.scalar(
                 select(func.count()).select_from(SessionModel)
             )
-            
+
             # Event type counts
             pre_tool_use_count = await session.scalar(
                 select(func.count()).select_from(ClaudeEventModel)
                 .where(ClaudeEventModel.event_type == "PreToolUse")
             )
-            
+
             # Top tools
             stmt = (
                 select(
@@ -595,14 +595,14 @@ class AsyncStorageManager:
             )
             result = await session.execute(stmt)
             top_tools = [(row.tool_name, row.count) for row in result]
-            
+
             return {
                 "total_events": total_events or 0,
                 "total_sessions": total_sessions or 0,
                 "pre_tool_use_count": pre_tool_use_count or 0,
                 "top_tools": top_tools
             }
-    
+
     async def close(self) -> None:
         """Close database connection."""
         if self.engine:
@@ -633,12 +633,12 @@ def read_stdin_json() -> dict:
         if sys.stdin.isatty():
             typer.echo("Error: No JSON data provided via stdin", err=True)
             raise typer.Exit(1)
-        
+
         raw_data = sys.stdin.read()
         if not raw_data.strip():
             typer.echo("Error: Empty input from stdin", err=True)
             raise typer.Exit(1)
-            
+
         return json.loads(raw_data)
     except json.JSONDecodeError as e:
         typer.echo(f"Error: Invalid JSON input: {e}", err=True)
@@ -647,7 +647,7 @@ def read_stdin_json() -> dict:
 async def _capture_event_async(event_type: str, db_url: Optional[str]) -> None:
     """Async helper for capturing events."""
     raw_payload = read_stdin_json()
-    
+
     try:
         # Parse and validate payload
         payload = parse_event_payload(event_type, raw_payload)
@@ -656,19 +656,19 @@ async def _capture_event_async(event_type: str, db_url: Optional[str]) -> None:
             payload=payload,
             raw_payload=raw_payload
         )
-        
+
         # Store in database
         storage = AsyncStorageManager(db_url)
         await storage.initialize()
         await storage.store_event(event)
         await storage.close()
-        
+
         logger.info(
             f"{event_type} event captured",
             session_id=payload.session_id,
             event_id=event.event_id
         )
-        
+
     except Exception as e:
         logger.error(f"Failed to capture {event_type} event", error=str(e))
         raise typer.Exit(1)
@@ -729,15 +729,15 @@ async def test_store_and_retrieve_event(storage):
         tool_name="Bash",
         tool_input={"command": "ls -la"}
     )
-    
+
     event = ClaudeEvent(
         event_type="PreToolUse",
         payload=payload,
         raw_payload=payload.model_dump()
     )
-    
+
     await storage.store_event(event)
-    
+
     events = await storage.get_events(limit=1)
     assert len(events) == 1
     assert events[0].event_id == event.event_id
@@ -758,7 +758,7 @@ async def test_store_and_retrieve_event(storage):
 class DatabaseConfig(BaseSettings):
     """Database configuration."""
     model_config = SettingsConfigDict(env_prefix="CLAUDE_HOOKS_")
-    
+
     url: str = Field(
         "sqlite+aiosqlite:///claude_events.db",
         description="Database connection URL"
@@ -800,19 +800,19 @@ def list_events(
 ):
     """List captured Claude events."""
     # ... async implementation
-    
+
     table = Table(
         title="📊 Claude Events",
         box=box.ROUNDED,
         show_header=True,
         header_style="bold blue"
     )
-    
+
     table.add_column("Time", style="cyan", width=12)
     table.add_column("Type", style="magenta", width=15)
     table.add_column("Tool", style="green", width=12)
     table.add_column("Session", style="yellow", width=10)
-    
+
     # ... populate and display table
     console.print(table)
 ```
@@ -827,9 +827,9 @@ def export_events(
 ):
     """Export events to JSON or CSV."""
     import pandas as pd
-    
+
     # ... fetch events
-    
+
     if format == "csv":
         df = pd.DataFrame(events)
         df.to_csv(output, index=False)
@@ -852,17 +852,17 @@ from rich.panel import Panel
 
 class EventMonitor:
     """Real-time event monitoring."""
-    
+
     def create_dashboard(self, stats: Dict[str, Any]) -> Layout:
         """Create rich dashboard layout."""
         layout = Layout()
-        
+
         layout.split_column(
             Layout(name="header", size=3),
             Layout(name="main", ratio=1),
             Layout(name="footer", size=3)
         )
-        
+
         # ... build dashboard components
         return layout
 
@@ -873,14 +873,14 @@ def monitor_live(
     """Live event monitoring dashboard."""
     async def monitor_async():
         monitor = EventMonitor()
-        
+
         with Live(console=console, refresh_per_second=4) as live:
             while True:
                 stats = await monitor.get_live_stats()
                 dashboard = monitor.create_dashboard(stats)
                 live.update(dashboard)
                 await asyncio.sleep(refresh_rate)
-    
+
     asyncio.run(monitor_async())
 ```
 
@@ -896,19 +896,19 @@ async def benchmark_storage():
     """Benchmark storage performance."""
     storage = AsyncStorageManager()
     await storage.initialize()
-    
+
     # Generate test events
     events = generate_test_events(10000)
-    
+
     # Measure throughput
     start = time.time()
     tasks = [storage.store_event(event) for event in events]
     await asyncio.gather(*tasks)
     duration = time.time() - start
-    
+
     throughput = len(events) / duration
     print(f"Throughput: {throughput:.2f} events/second")
-    
+
     # Measure query latency
     start = time.time()
     results = await storage.get_events(limit=100)
@@ -995,7 +995,7 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.11", "3.12"]
-    
+
     services:
       postgres:
         image: postgres:15
@@ -1009,35 +1009,35 @@ jobs:
           --health-retries 5
         ports:
           - 5432:5432
-    
+
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Install UV
         run: curl -LsSf https://astral.sh/uv/install.sh | sh
-      
+
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
           python-version: ${{ matrix.python-version }}
-      
+
       - name: Install dependencies
         run: |
           uv venv
           uv pip install -e ".[dev]"
-      
+
       - name: Run linting
         run: |
           ruff check .
           black --check .
           mypy src/
-      
+
       - name: Run tests
         run: |
           pytest tests/ --cov=claude_hooks --cov-report=xml
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/test_claude_hooks
-      
+
       - name: Upload coverage
         uses: codecov/codecov-action@v3
         with:
@@ -1092,22 +1092,22 @@ nav:
 # Security measures
 class SecurityConfig:
     """Security configuration."""
-    
+
     # Input validation
     MAX_PAYLOAD_SIZE = 1024 * 1024  # 1MB
     ALLOWED_EVENT_TYPES = [
         "PreToolUse", "PostToolUse", "Notification",
         "Stop", "SessionStart", "SessionEnd"
     ]
-    
+
     # Rate limiting
     MAX_EVENTS_PER_MINUTE = 1000
     MAX_QUERIES_PER_MINUTE = 100
-    
+
     # Database security
     REQUIRE_SSL_FOR_POSTGRES = True
     ENCRYPT_SENSITIVE_FIELDS = True
-    
+
     # API security (future)
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
     API_KEY_HEADER = "X-API-Key"
@@ -1119,20 +1119,20 @@ class SecurityConfig:
 # Performance optimizations
 class PerformanceOptimizations:
     """Performance tuning configurations."""
-    
+
     # Batching
     BATCH_SIZE = 100
     BATCH_TIMEOUT_MS = 100
-    
+
     # Caching
     ENABLE_QUERY_CACHE = True
     CACHE_TTL_SECONDS = 300
-    
+
     # Connection pooling
     DB_POOL_SIZE = 20
     DB_MAX_OVERFLOW = 40
     DB_POOL_TIMEOUT = 30
-    
+
     # Async concurrency
     MAX_CONCURRENT_WRITES = 50
     MAX_CONCURRENT_READS = 100
@@ -1232,7 +1232,7 @@ T = TypeVar("T")
 @runtime_checkable
 class EventStore(Protocol):
     """Protocol for event storage."""
-    
+
     async def store(self, event: ClaudeEvent) -> None: ...
     async def retrieve(self, event_id: str) -> Optional[ClaudeEvent]: ...
     async def query(self, **filters) -> List[ClaudeEvent]: ...
@@ -1259,7 +1259,7 @@ async def safe_operation():
     """Example of safe operation with retry."""
     max_retries = 3
     retry_delay = 1.0
-    
+
     for attempt in range(max_retries):
         try:
             return await risky_operation()
@@ -1383,14 +1383,14 @@ async def health_check():
         "memory": check_memory_usage(),
         "event_rate": await check_event_rate()
     }
-    
+
     status = "healthy" if all(checks.values()) else "unhealthy"
     return {"status": status, "checks": checks}
 
 # Metrics collection
 class MetricsCollector:
     """Collect and expose metrics."""
-    
+
     def __init__(self):
         self.event_counter = Counter("events_total", "Total events captured")
         self.error_counter = Counter("errors_total", "Total errors")
