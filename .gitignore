@@ -11,3 +11,7 @@ wheels/
 
 # Test files
 .coverage
+htmlcov/
+
+# Local
+claude_events.db
