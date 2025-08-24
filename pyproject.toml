@@ -1,12 +1,27 @@
 [project]
 name = "claude-hooks"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Lightweight framework for capturing Claude Code lifecycle events"
-readme = "README.md"
+readme = {file = "README.md", content-type = "text/markdown"}
 authors = [
     { name = "darth-veitcher", email = "1722315+darth-veitcher@users.noreply.github.com" }
 ]
 requires-python = ">=3.11"
+license = {text = "MIT"}
+keywords = ["claude", "ai", "development", "monitoring", "hooks", "events"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Utilities",
+]
+
 dependencies = [
     # Core async framework
     "pydantic>=2.0.0",
@@ -51,9 +66,18 @@ docs = [
 [project.scripts]
 claude-hooks = "claude_hooks.cli.main:app"
 
+[project.urls]
+Homepage = "https://github.com/darth-veitcher/claude-hooks"
+Repository = "https://github.com/darth-veitcher/claude-hooks.git"
+Issues = "https://github.com/darth-veitcher/claude-hooks/issues"
+Documentation = "https://github.com/darth-veitcher/claude-hooks/blob/main/README.md"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/claude_hooks/__init__.py"
 
 [tool.pytest.ini_options]
 minversion = "7.0"

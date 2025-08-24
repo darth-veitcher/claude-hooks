@@ -1,0 +1,68 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "claude-hooks capture pre-tool-use --db \"sqlite+aiosqlite:///test-events.db\"",
+            "timeout": 3,
+            "env": {
+              "CLAUDE_HOOKS_DATABASE_URL": "sqlite+aiosqlite:///test-events.db",
+              "PYTHONUNBUFFERED": "1"
+            }
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "claude-hooks capture post-tool-use --db \"sqlite+aiosqlite:///test-events.db\"",
+            "timeout": 3,
+            "env": {
+              "CLAUDE_HOOKS_DATABASE_URL": "sqlite+aiosqlite:///test-events.db",
+              "PYTHONUNBUFFERED": "1"
+            }
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "claude-hooks capture session-start --db \"sqlite+aiosqlite:///test-events.db\"",
+            "timeout": 2,
+            "env": {
+              "CLAUDE_HOOKS_DATABASE_URL": "sqlite+aiosqlite:///test-events.db",
+              "PYTHONUNBUFFERED": "1"
+            }
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "claude-hooks capture stop --db \"sqlite+aiosqlite:///test-events.db\"",
+            "timeout": 5,
+            "env": {
+              "CLAUDE_HOOKS_DATABASE_URL": "sqlite+aiosqlite:///test-events.db",
+              "PYTHONUNBUFFERED": "1"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

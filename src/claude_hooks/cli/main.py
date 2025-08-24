@@ -2,6 +2,7 @@
 
 import typer
 
+from claude_hooks import __version__
 from claude_hooks.cli.capture import app as capture_app
 from claude_hooks.cli.monitor import app as monitor_app
 from claude_hooks.cli.query import app as query_app
@@ -14,6 +15,7 @@ app = typer.Typer(
     help="Claude Hooks Framework - Capture and analyze Claude Code lifecycle events",
     add_completion=False,
     pretty_exceptions_enable=True,
+    no_args_is_help=True,
 )
 
 # Add subcommands
@@ -40,7 +42,7 @@ def main(
         claude-hooks monitor live --refresh 1.0
     """
     if version:
-        typer.echo("claude-hooks 0.1.0")
+        typer.echo(f"claude-hooks {__version__}")
         raise typer.Exit()
 
     # Setup logging
@@ -131,6 +133,18 @@ def status_command(
             await storage.close()
 
     asyncio.run(_status_async())
+
+
+@app.command("version")
+def version_command():
+    """Show version information.
+
+    Displays the current version of Claude Hooks Framework.
+
+    Example:
+        claude-hooks version
+    """
+    typer.echo(f"claude-hooks {__version__}")
 
 
 if __name__ == "__main__":
